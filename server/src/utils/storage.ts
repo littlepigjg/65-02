@@ -1,6 +1,7 @@
 import fs from 'fs-extra';
 import path from 'path';
 import { SyncConfig, SyncState, SyncRecord, ConflictFile } from '../types';
+import { versionHistoryManager } from '../modules/VersionHistoryManager';
 
 const DATA_DIR = path.join(process.cwd(), 'data');
 const CONFIG_FILE = path.join(DATA_DIR, 'sync-config.json');
@@ -18,9 +19,20 @@ export async function initStorage(): Promise<void> {
       syncInterval: 5000,
       ignoredPatterns: ['node_modules', '.git', '*.tmp', '*.log'],
       autoResolve: false,
-      conflictStrategy: 'manual'
+      conflictStrategy: 'manual',
+      historyRetentionDays: 30,
+      maxVersionsPerFile: 10
     };
     await fs.writeJson(CONFIG_FILE, defaultConfig, { spaces: 2 });
+  } else {
+    const config = await fs.readJson(CONFIG_FILE);
+    if (config.historyRetentionDays === undefined) {
+      config.historyRetentionDays = 30;
+    }
+    if (config.maxVersionsPerFile === undefined) {
+      config.maxVersionsPerFile = 10;
+    }
+    await fs.writeJson(CONFIG_FILE, config, { spaces: 2 });
   }
 
   if (!await fs.pathExists(STATE_FILE)) {
@@ -38,6 +50,8 @@ export async function initStorage(): Promise<void> {
   if (!await fs.pathExists(CONFLICTS_FILE)) {
     await fs.writeJson(CONFLICTS_FILE, [], { spaces: 2 });
   }
+
+  await versionHistoryManager.init();
 
   const config = await getConfig();
   await fs.ensureDir(config.sourceDir);

@@ -1,6 +1,6 @@
 {
-  "sourceDir": "D:\\code\\65\\server\\sync-source",
-  "targetDir": "D:\\code\\65\\server\\sync-target",
+  "sourceDir": "D:\\code\\gy\\65\\65-未归类-2\\65-未归类-2\\server\\sync-source",
+  "targetDir": "D:\\code\\gy\\65\\65-未归类-2\\65-未归类-2\\server\\sync-target",
   "syncInterval": 5000,
   "ignoredPatterns": [
     "node_modules",
@@ -9,5 +9,7 @@
     "*.log"
   ],
   "autoResolve": false,
-  "conflictStrategy": "manual"
+  "conflictStrategy": "manual",
+  "historyRetentionDays": 30,
+  "maxVersionsPerFile": 10
 }

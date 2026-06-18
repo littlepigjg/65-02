@@ -5,6 +5,7 @@ import configRouter from './routes/config';
 import syncRouter from './routes/sync';
 import conflictsRouter from './routes/conflicts';
 import recordsRouter from './routes/records';
+import historyRouter from './routes/history';
 import { syncEngine } from './modules/SyncEngine';
 
 const app = express();
@@ -17,6 +18,7 @@ app.use('/api/config', configRouter);
 app.use('/api/sync', syncRouter);
 app.use('/api/conflicts', conflictsRouter);
 app.use('/api/records', recordsRouter);
+app.use('/api/history', historyRouter);
 
 app.get('/api/health', (req, res) => {
   res.json({ status: 'ok', timestamp: Date.now() });

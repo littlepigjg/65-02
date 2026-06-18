@@ -1,5 +1,17 @@
 import axios from 'axios';
-import { SyncConfig, SyncStatus, SyncRecord, ConflictFile, ConflictDiff } from './types';
+import {
+  SyncConfig,
+  SyncStatus,
+  SyncRecord,
+  ConflictFile,
+  ConflictDiff,
+  FileHistoryResult,
+  FileVersion,
+  DiffResult,
+  RollbackResult,
+  HistoryStats,
+  CleanupResult
+} from './types';
 
 const api = axios.create({
   baseURL: '/api',
@@ -32,6 +44,42 @@ export const recordsApi = {
     api.get<SyncRecord[]>(`/records${limit ? `?limit=${limit}` : ''}`).then(r => r.data),
   getRecent: (limit?: number) =>
     api.get<SyncRecord[]>(`/records/recent${limit ? `?limit=${limit}` : ''}`).then(r => r.data)
+};
+
+export const historyApi = {
+  getStats: () => api.get<HistoryStats>('/history/stats').then(r => r.data),
+  cleanup: () => api.post<CleanupResult>('/history/cleanup').then(r => r.data),
+  getFileHistory: (
+    filePath: string,
+    options?: { startTime?: number; endTime?: number; limit?: number; offset?: number }
+  ) => {
+    const params = new URLSearchParams();
+    params.append('filePath', filePath);
+    if (options?.startTime !== undefined) params.append('startTime', String(options.startTime));
+    if (options?.endTime !== undefined) params.append('endTime', String(options.endTime));
+    if (options?.limit !== undefined) params.append('limit', String(options.limit));
+    if (options?.offset !== undefined) params.append('offset', String(options.offset));
+    return api.get<FileHistoryResult>(`/history/file?${params.toString()}`).then(r => r.data);
+  },
+  getVersion: (filePath: string, versionId: string) =>
+    api.get<FileVersion>(`/history/file/${encodeURIComponent(filePath)}/version/${versionId}`).then(r => r.data),
+  getVersionContent: (filePath: string, versionId: string) =>
+    api.get<string>(`/history/file/${encodeURIComponent(filePath)}/version/${versionId}/content`, {
+      responseType: 'text'
+    }).then(r => r.data),
+  getDiff: (
+    filePath: string,
+    options: { version1: string; version2?: string; compareWithCurrent?: boolean; side?: 'source' | 'target' }
+  ) => {
+    const params = new URLSearchParams();
+    params.append('version1', options.version1);
+    if (options.version2) params.append('version2', options.version2);
+    if (options.compareWithCurrent) params.append('compareWithCurrent', 'true');
+    if (options.side) params.append('side', options.side);
+    return api.get<DiffResult>(`/history/file/${encodeURIComponent(filePath)}/diff?${params.toString()}`).then(r => r.data);
+  },
+  rollback: (filePath: string, versionId: string) =>
+    api.post<RollbackResult>(`/history/file/${encodeURIComponent(filePath)}/rollback/${versionId}`).then(r => r.data)
 };
 
 export function createEventSource(): EventSource {

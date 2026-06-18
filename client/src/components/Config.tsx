@@ -143,6 +143,29 @@ export default function Config() {
         </div>
       </div>
 
+      <div className="form-row">
+        <div className="form-group">
+          <label>历史版本保留天数</label>
+          <input
+            type="number"
+            value={config.historyRetentionDays}
+            onChange={(e) => handleChange('historyRetentionDays', Math.max(1, parseInt(e.target.value) || 30))}
+            disabled={!editing}
+            min="1"
+          />
+        </div>
+        <div className="form-group">
+          <label>每个文件最多保留版本数</label>
+          <input
+            type="number"
+            value={config.maxVersionsPerFile}
+            onChange={(e) => handleChange('maxVersionsPerFile', Math.max(1, parseInt(e.target.value) || 10))}
+            disabled={!editing}
+            min="1"
+          />
+        </div>
+      </div>
+
       <div className="form-group">
         <label style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
           <input
@@ -203,6 +226,8 @@ export default function Config() {
           <li><strong>忽略模式</strong>: 支持目录名（如 node_modules）和通配符（如 *.log）</li>
           <li><strong>冲突策略</strong>: 建议使用"手动解决"以避免意外数据丢失</li>
           <li><strong>自动解决</strong>: 仅在完全信任自动策略时启用，可能覆盖重要修改</li>
+          <li><strong>历史版本保留天数</strong>: 超过此天数的历史版本将被自动清理，默认 30 天</li>
+          <li><strong>每文件最多版本数</strong>: 每个文件最多保留的历史版本数量，默认 10 个</li>
         </ul>
       </div>
     </div>

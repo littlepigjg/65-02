@@ -3,10 +3,11 @@ import Dashboard from './components/Dashboard';
 import ConflictList from './components/ConflictList';
 import ConflictResolver from './components/ConflictResolver';
 import Config from './components/Config';
+import FileHistory from './components/FileHistory';
 import { createEventSource, syncApi } from './api';
 import { SyncStatus } from './types';
 
-type Tab = 'dashboard' | 'conflicts' | 'config';
+type Tab = 'dashboard' | 'conflicts' | 'history' | 'config';
 
 function App() {
   const [activeTab, setActiveTab] = useState<Tab>('dashboard');
@@ -82,6 +83,12 @@ function App() {
           ) : null}
         </button>
         <button
+          className={activeTab === 'history' ? 'active' : ''}
+          onClick={() => setActiveTab('history')}
+        >
+          📜 历史版本
+        </button>
+        <button
           className={activeTab === 'config' ? 'active' : ''}
           onClick={() => setActiveTab('config')}
         >
@@ -100,6 +107,7 @@ function App() {
           onResolved={handleConflictResolved}
         />
       )}
+      {activeTab === 'history' && <FileHistory />}
       {activeTab === 'config' && <Config />}
     </div>
   );

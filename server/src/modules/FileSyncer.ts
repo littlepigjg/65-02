@@ -1,8 +1,9 @@
 import path from 'path';
 import { v4 as uuidv4 } from 'uuid';
 import { FileState, SyncConfig, SyncRecord } from '../types';
-import { copyFileWithDirs, deleteFileIfExists, writeTextFile, getFileState } from '../utils/file';
+import { copyFileWithDirs, deleteFileIfExists, writeTextFile, getFileState, readTextFile } from '../utils/file';
 import { addSyncRecord } from '../utils/storage';
+import { versionHistoryManager } from './VersionHistoryManager';
 
 export type SyncAction = 'copy' | 'delete' | 'update' | 'none';
 export type SyncDirection = 'source-to-target' | 'target-to-source' | 'none';
@@ -151,6 +152,23 @@ export class FileSyncer {
     try {
       let finalSourceState = sourceFile;
       let finalTargetState = targetFile;
+      let savedContent: string | undefined;
+
+      if (decision.action === 'copy' || decision.action === 'update') {
+        if (decision.direction === 'source-to-target' && sourceFile) {
+          try {
+            savedContent = await readTextFile(sourcePath);
+          } catch (err) {
+            console.warn(`[FileSyncer] Could not read source content for history: ${relativePath}`);
+          }
+        } else if (decision.direction === 'target-to-source' && targetFile) {
+          try {
+            savedContent = await readTextFile(targetPath);
+          } catch (err) {
+            console.warn(`[FileSyncer] Could not read target content for history: ${relativePath}`);
+          }
+        }
+      }
 
       switch (decision.action) {
         case 'copy':
@@ -178,6 +196,36 @@ export class FileSyncer {
 
       record.status = 'success';
       await addSyncRecord(record);
+
+      const historyAction: 'create' | 'update' | 'delete' =
+        decision.action === 'copy' ? 'create' :
+        decision.action === 'update' ? 'update' : 'delete';
+
+      if (decision.action === 'delete') {
+        if (lastState) {
+          await versionHistoryManager.saveVersion(lastState, 'delete');
+        }
+      } else {
+        const syncedFrom = decision.direction === 'source-to-target' ? 'source' :
+                          decision.direction === 'target-to-source' ? 'target' : undefined;
+
+        if (finalSourceState) {
+          await versionHistoryManager.saveVersion(
+            finalSourceState,
+            historyAction,
+            savedContent,
+            syncedFrom
+          );
+        }
+        if (finalTargetState && finalTargetState.hash !== finalSourceState?.hash) {
+          await versionHistoryManager.saveVersion(
+            finalTargetState,
+            historyAction,
+            savedContent,
+            syncedFrom
+          );
+        }
+      }
 
       return {
         success: true,

@@ -5,6 +5,8 @@ export interface SyncConfig {
   ignoredPatterns: string[];
   autoResolve: boolean;
   conflictStrategy: 'latest' | 'source' | 'target' | 'manual';
+  historyRetentionDays: number;
+  maxVersionsPerFile: number;
 }
 
 export interface FileState {
@@ -62,4 +64,38 @@ export interface SyncStatus {
   conflictCount: number;
   totalFiles: number;
   recentRecords: SyncRecord[];
+}
+
+export interface FileVersion {
+  id: string;
+  filePath: string;
+  hash: string;
+  size: number;
+  mtime: number;
+  timestamp: number;
+  source: 'source' | 'target';
+  action: 'create' | 'update' | 'delete' | 'rollback';
+  syncedFrom?: 'source' | 'target';
+  contentStored: boolean;
+}
+
+export interface FileHistoryIndex {
+  filePath: string;
+  versions: FileVersion[];
+  lastUpdated: number;
+}
+
+export interface HistoryQueryOptions {
+  filePath: string;
+  startTime?: number;
+  endTime?: number;
+  limit?: number;
+  offset?: number;
+}
+
+export interface RollbackResult {
+  success: boolean;
+  versionId: string;
+  filePath: string;
+  message: string;
 }

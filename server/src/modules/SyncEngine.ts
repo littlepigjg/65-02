@@ -1,7 +1,7 @@
 import path from 'path';
 import { v4 as uuidv4 } from 'uuid';
 import { EventEmitter } from 'events';
-import { FileState, SyncRecord, SyncStatus, SyncConfig } from '../types';
+import { FileState, SyncRecord, SyncStatus, SyncConfig, FileVersion, DiffResult, RollbackResult, HistoryQueryOptions } from '../types';
 import { getConfig, addSyncRecord, resolveConflict as resolveConflictStorage, getSyncRecords } from '../utils/storage';
 import { getFileState, walkDirectory, isIgnored, readTextFile } from '../utils/file';
 import { ConflictDetector } from './ConflictDetector';
@@ -9,6 +9,7 @@ import { FileWatcher, FileChangeEvent, fileWatcher } from './FileWatcher';
 import { syncStateManager } from './SyncStateManager';
 import { FileSyncer } from './FileSyncer';
 import { StateRecovery } from './StateRecovery';
+import { versionHistoryManager } from './VersionHistoryManager';
 
 export class SyncEngine extends EventEmitter {
   private isRunning = false;
@@ -329,6 +330,23 @@ export class SyncEngine extends EventEmitter {
         record.message = 'Resolved conflict by manual merge';
       }
 
+      if (finalSourceState) {
+        try {
+          const content = resolution === 'merge' ? mergedContent : await readTextFile(sourcePath);
+          await versionHistoryManager.saveVersion(finalSourceState, 'update', content);
+        } catch (err) {
+          console.warn(`[SyncEngine] Failed to save history after conflict resolution: ${conflict.filePath}`);
+        }
+      }
+      if (finalTargetState && finalTargetState.hash !== finalSourceState?.hash) {
+        try {
+          const content = resolution === 'merge' ? mergedContent : await readTextFile(targetPath);
+          await versionHistoryManager.saveVersion(finalTargetState, 'update', content);
+        } catch (err) {
+          console.warn(`[SyncEngine] Failed to save history after conflict resolution: ${conflict.filePath}`);
+        }
+      }
+
       if (finalSourceState && finalTargetState && finalSourceState.hash !== finalTargetState.hash) {
         console.warn(`[SyncEngine] Hash mismatch after conflict resolution for ${conflict.filePath}: source=${finalSourceState.hash}, target=${finalTargetState.hash}`);
         await new Promise(resolve => setTimeout(resolve, 500));
@@ -411,6 +429,78 @@ export class SyncEngine extends EventEmitter {
 
   clearPendingChanges(): void {
     this.pendingChanges = [];
+  }
+
+  async getFileHistory(options: HistoryQueryOptions): Promise<{ versions: FileVersion[]; total: number }> {
+    return versionHistoryManager.queryVersions(options);
+  }
+
+  async getFileVersion(filePath: string, versionId: string): Promise<FileVersion | null> {
+    return versionHistoryManager.getVersionById(filePath, versionId);
+  }
+
+  async getVersionContent(filePath: string, versionId: string): Promise<string | null> {
+    return versionHistoryManager.getVersionContent(filePath, versionId);
+  }
+
+  async getVersionDiff(
+    filePath: string,
+    versionId1: string,
+    versionId2: string
+  ): Promise<DiffResult | null> {
+    return versionHistoryManager.getVersionDiff(filePath, versionId1, versionId2);
+  }
+
+  async getVersionDiffWithCurrent(
+    filePath: string,
+    versionId: string,
+    side: 'source' | 'target' = 'source'
+  ): Promise<DiffResult | null> {
+    const config = await getConfig();
+    const fullPath = path.join(side === 'source' ? config.sourceDir : config.targetDir, filePath);
+    try {
+      const currentContent = await readTextFile(fullPath);
+      return versionHistoryManager.getVersionDiffWithCurrent(filePath, versionId, currentContent);
+    } catch (err) {
+      return null;
+    }
+  }
+
+  async rollbackToVersion(filePath: string, versionId: string): Promise<RollbackResult> {
+    this.clearPendingChangesForPath(filePath);
+    fileWatcher.addSilentPathBoth(filePath, 10);
+
+    const result = await versionHistoryManager.rollbackToVersion(filePath, versionId);
+
+    if (result.success) {
+      const config = await getConfig();
+      const sourcePath = path.join(config.sourceDir, filePath);
+      const targetPath = path.join(config.targetDir, filePath);
+      const [sourceState, targetState] = await Promise.all([
+        getFileState(sourcePath, config.sourceDir, 'source'),
+        getFileState(targetPath, config.targetDir, 'target')
+      ]);
+
+      const updates: FileState[] = [];
+      if (sourceState) updates.push(sourceState);
+      if (targetState) updates.push(targetState);
+      if (updates.length > 0) {
+        await syncStateManager.setFileStates(updates);
+      }
+
+      syncStateManager.invalidateCache();
+      this.emit('statusChange', await this.getStatus());
+    }
+
+    return result;
+  }
+
+  async getHistoryStats(): Promise<{ totalFiles: number; totalVersions: number; totalSizeBytes: number }> {
+    return versionHistoryManager.getStatistics();
+  }
+
+  async cleanupHistory(): Promise<{ totalRemoved: number; filesProcessed: number }> {
+    return versionHistoryManager.cleanupAllHistory();
   }
 }
 
